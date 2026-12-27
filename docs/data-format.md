@@ -86,11 +86,31 @@ Nível zero é o mais reduzido; maxLevel representa pixels originais. Resoluçã
 
 Usar `coordinateSystem: { kind: "geographic", crs: "EPSG:4326" }`. Bounds, câmara e entidades são `[longitude,latitude]`. Sources: `type: xyz`, `template`, `tileSize`, `minLevel`, `maxLevel`, `attribution`. Os tiles representam EPSG:3857; 512 px mantém a sua grelha de nível própria. Zoom público continua a seguir a convenção XYZ de referência de 256 px.
 
-`importGeoJSON()` aceita FeatureCollection WGS84, Point/Polygon/MultiPolygon e IDs estáveis. Sem ID no ficheiro, fornecer a função de mapeamento. O importer não gera IDs a partir da posição nem interpreta CRS custom.
+`importGeoJSON()` aceita uma FeatureCollection WGS84 com IDs estáveis e geometrias 2D do tipo `Point`, `LineString`, `MultiLineString`, `Polygon` ou `MultiPolygon`. Sem ID no ficheiro, fornecer a função de mapeamento. O importador rejeita CRS personalizados. Para uma grelha plana, usar [`importLocalFeatures()` ou a CLI de importação GIS](qgis.md).
 
 ## Layers, entidades e estilos
 
 Layers têm IDs únicos, ordem finita, visible e opacity 0–1. Min/max zoom, style e clustering são opcionais. Só layers vectoriais recebem entidades.
+
+Uma `LineString` contém pelo menos dois pares de coordenadas. Uma `MultiLineString` agrupa uma ou mais linhas independentes. O renderer e a medição preservam as separações. O clustering agrupa apenas pontos, mesmo quando a camada contém geometrias diferentes.
+
+Para desenhar uma estrada com contorno e nome ao longo da curva, configurar o campo `style` da camada.
+
+```json
+{
+  "stroke": "#f5e1b5",
+  "strokeWidth": 2,
+  "casingColor": "#755639",
+  "casingWidth": 1.2,
+  "labelPlacement": "line",
+  "labelOffset": [0, -10],
+  "textHaloColor": "#fff1ca",
+  "textHaloWidth": 3,
+  "labelMinZoom": 4
+}
+```
+
+`casingWidth` é a largura extra de cada lado, em pixels CSS. `strokeDash` alterna comprimentos de traço e espaço positivos, por exemplo `[6, 7]`. Uma lista vazia repõe o traço contínuo. As legendas das linhas seguem o traçado por defeito. Usar `"point"` para uma legenda horizontal. `textHaloWidth: 0` desliga o halo.
 
 Entidades têm IDs únicos por mapa/snapshot e geometria explícita. Rings de polígonos são fechados; o primeiro ring é exterior e os restantes representam buracos. Metadata é JSON; não são permitidos ciclos ou valores não serializáveis. Reutilizar IDs entre snapshots quando representam a mesma entidade.
 

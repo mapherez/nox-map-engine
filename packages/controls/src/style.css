@@ -56,6 +56,15 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
+.nox-entity-details .nox-distance {
+  align-items: baseline;
+  color: #a4edcf;
+  font-variant-numeric: tabular-nums;
+}
+.nox-entity-details .nox-distance dd {
+  font-size: 1.15rem;
+  font-weight: 600;
+}
 .nox-entity-details button {
   display: block;
   margin-top: 12px;

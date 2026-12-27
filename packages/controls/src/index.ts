@@ -1,4 +1,4 @@
-import type { Entity } from "@nox-map/core";
+import { isLineGeometry, measureLine, type Entity } from "@nox-map/core";
 import type { MapEngine } from "@nox-map/engine";
 import { en as locale } from "./locales/en.js";
 export interface RenderedContent {
@@ -20,6 +20,12 @@ function button(text: string, name: string, action: () => void): HTMLButtonEleme
   b.addEventListener("click", action);
   return b;
 }
+export function formatDistance({ length, units }: ReturnType<typeof measureLine>): string {
+  if (units === "km" && length > 0 && length < 1) return locale.distance(length * 1000, "m");
+  return units === "m" && length >= 1000
+    ? locale.distance(length / 1000, "km")
+    : locale.distance(length, units);
+}
 export function renderEntityDetails(engine: MapEngine, entity: Entity): HTMLElement {
   const section = document.createElement("section");
   section.className = "nox-entity-details";
@@ -28,6 +34,18 @@ export function renderEntityDetails(engine: MapEngine, entity: Entity): HTMLElem
   const description = document.createElement("p");
   description.textContent = entity.description ?? locale.noDescription;
   section.append(heading, description);
+  if (isLineGeometry(entity.geometry)) {
+    const distance = document.createElement("dl");
+    distance.className = "nox-distance";
+    const label = document.createElement("dt"),
+      value = document.createElement("dd");
+    label.textContent = locale.length;
+    value.textContent = formatDistance(
+      measureLine(entity.geometry, engine.getMap().coordinateSystem),
+    );
+    distance.append(label, value);
+    section.append(distance);
+  }
   if (entity.metadata && Object.keys(entity.metadata).length) {
     const list = document.createElement("dl");
     for (const [key, value] of Object.entries(entity.metadata)) {

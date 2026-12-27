@@ -1,0 +1,162 @@
+{
+  "schemaVersion": 1,
+  "mapId": "quiet-coast",
+  "snapshotId": "base",
+  "title": "The Quiet Coast",
+  "coordinateSystem": {
+    "kind": "local",
+    "units": "km"
+  },
+  "bounds": [0, 0, 100, 80],
+  "sources": [
+    {
+      "id": "base",
+      "origin": [0, 0],
+      "width": 2000,
+      "height": 1600,
+      "unitsPerPixel": 0.05,
+      "type": "image",
+      "asset": {
+        "uri": "./background.webp"
+      }
+    }
+  ],
+  "layers": [
+    {
+      "id": "base",
+      "title": "Base map",
+      "order": 0,
+      "visible": true,
+      "opacity": 1,
+      "type": "raster",
+      "sourceId": "base"
+    },
+    {
+      "id": "roads",
+      "title": "Roads",
+      "order": 1,
+      "visible": true,
+      "opacity": 1,
+      "style": {
+        "stroke": "#f5e1b5",
+        "strokeWidth": 2,
+        "casingColor": "#755639",
+        "casingWidth": 1.2,
+        "textColor": "#24353a",
+        "textHaloColor": "#fff1ca",
+        "textHaloWidth": 3,
+        "labelOffset": [0, -10],
+        "labelMinZoom": 8
+      },
+      "type": "vector"
+    },
+    {
+      "id": "rivers",
+      "title": "Rivers",
+      "order": 2,
+      "visible": true,
+      "opacity": 1,
+      "style": {
+        "stroke": "#3c809a",
+        "strokeWidth": 4.5,
+        "casingColor": "#f8eece",
+        "casingWidth": 1,
+        "textColor": "#184c62",
+        "textHaloColor": "#fff1ca",
+        "textHaloWidth": 3,
+        "labelOffset": [0, -14],
+        "font": "italic 16px Georgia, serif"
+      },
+      "type": "vector"
+    },
+    {
+      "id": "streams",
+      "title": "Streams",
+      "order": 3,
+      "visible": true,
+      "opacity": 1,
+      "style": {
+        "stroke": "#44839a",
+        "strokeWidth": 1.75,
+        "textColor": "#24353a",
+        "textHaloColor": "#fff1ca",
+        "textHaloWidth": 3,
+        "font": "italic 13px Georgia, serif",
+        "labelMinZoom": 6
+      },
+      "type": "vector"
+    },
+    {
+      "id": "districts",
+      "title": "Buildings",
+      "order": 4,
+      "visible": true,
+      "opacity": 1,
+      "style": {
+        "fill": "#eac58e",
+        "stroke": "#674530",
+        "strokeWidth": 1.2,
+        "textColor": "#24353a",
+        "textHaloColor": "#fff1ca",
+        "textHaloWidth": 3,
+        "labelMinZoom": 12
+      },
+      "type": "vector"
+    },
+    {
+      "id": "journeys",
+      "title": "Journeys",
+      "order": 5,
+      "visible": true,
+      "opacity": 1,
+      "style": {
+        "stroke": "#ffedb9",
+        "strokeWidth": 2.5,
+        "strokeDash": [6, 7],
+        "casingColor": "#953719",
+        "casingWidth": 2,
+        "textColor": "#823313",
+        "textHaloColor": "#fff1ca",
+        "textHaloWidth": 3,
+        "labelOffset": [0, -14],
+        "font": "bold italic 15px Georgia, serif",
+        "labelMinZoom": 4.1,
+        "hover": {
+          "stroke": "#ffdb77",
+          "strokeWidth": 4
+        },
+        "selected": {
+          "stroke": "#ffde64",
+          "strokeWidth": 4,
+          "casingColor": "#69280f",
+          "casingWidth": 2.5
+        }
+      },
+      "type": "vector"
+    },
+    {
+      "id": "places",
+      "title": "Settlements",
+      "order": 6,
+      "visible": true,
+      "opacity": 1,
+      "style": {
+        "fill": "#532f19",
+        "stroke": "#fff1ca",
+        "strokeWidth": 2.5,
+        "radius": 6.5,
+        "textColor": "#30281b",
+        "textHaloColor": "#fff1ca",
+        "textHaloWidth": 4,
+        "labelOffset": [0, 24],
+        "font": "bold 17px Georgia, serif",
+        "selected": {
+          "fill": "#8e371a",
+          "stroke": "#fff3cf"
+        }
+      },
+      "type": "vector"
+    }
+  ],
+  "entitiesUrl": "./entities.json"
+}

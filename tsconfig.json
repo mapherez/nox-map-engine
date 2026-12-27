@@ -8,9 +8,10 @@
     "skipLibCheck": true,
     "resolveJsonModule": true,
     "esModuleInterop": true,
-    "jsx": "react-jsx",
     "noEmit": true,
     "paths": {
+      "@nox-map/browser": ["./apps/engine/map.ts"],
+      "@nox-map/authoring": ["./apps/engine/authoring.ts"],
       "@nox-map/core": ["./packages/core/src/index.ts"],
       "@nox-map/engine": ["./packages/engine/src/index.ts"],
       "@nox-map/renderer-openlayers": ["./packages/renderer-openlayers/src/index.ts"],
@@ -18,5 +19,5 @@
       "@nox-map/controls": ["./packages/controls/src/index.ts"]
     }
   },
-  "include": ["packages", "apps", "examples", "scripts", "tests", "benchmarks", "*.ts"]
+  "include": ["packages", "apps", "scripts", "tests", "benchmarks", "*.ts"]
 }

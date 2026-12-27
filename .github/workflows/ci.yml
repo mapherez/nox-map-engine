@@ -18,6 +18,8 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       mode: ${{ steps.plan.outputs.mode }}
+      components: ${{ steps.plan.outputs.components }}
+      full: ${{ steps.plan.outputs.full }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -26,21 +28,16 @@ jobs:
         with:
           node-version: "26"
           package-manager-cache: false
-      - name: Recognize a version-only release request
+      - name: Select components from the entire push or pull request
         id: plan
-        shell: bash
-        run: |
-          set -euo pipefail
-          mode=full
-          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-            mode=$(node scripts/ci-policy.mjs classify "$GITHUB_SHA")
-          fi
-          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: node scripts/ci-policy.mjs plan "$GITHUB_SHA" "$BASE_SHA" >> "$GITHUB_OUTPUT"
 
   policy:
     name: CI reuse policy tests
     needs: plan
-    if: needs.plan.outputs.mode == 'full'
+    if: needs.plan.outputs.mode == 'source'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -48,31 +45,51 @@ jobs:
         with:
           node-version: "26"
           package-manager-cache: false
-      - run: node --test scripts/ci-policy.test.mjs scripts/release.test.mjs
+      - run: npm run test:release
 
   verify:
+    name: Verify (${{ matrix.component }})
     needs: plan
-    if: needs.plan.outputs.mode == 'full'
+    if: needs.plan.outputs.mode == 'source' && needs.plan.outputs.components != '[]'
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        component: ${{ fromJSON(needs.plan.outputs.components) }}
+    env:
+      COMPONENT: ${{ matrix.component }}
+      FULL: ${{ needs.plan.outputs.full }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: "24"
           cache: npm
       - run: npm ci
-      - run: npm run typecheck
-      - run: npm run check:code
-      - run: npm test
-      - run: npm run build
-      - run: npm run verify:packages
+      - name: Compile the selected component
+        if: matrix.component == 'engine' || needs.plan.outputs.full != 'true'
+        run: |
+          if [[ "$COMPONENT" == engine && "$FULL" == true ]]; then
+            npm run build
+          else
+            npm run "build:$COMPONENT"
+          fi
+      - if: matrix.component == 'engine'
+        run: npm test && npm run verify:packages
       - run: npx playwright install --with-deps chromium firefox webkit
-      - run: npm run test:e2e
-      - run: npm run test:production
+      - name: Browser contracts
+        run: |
+          case "$COMPONENT" in
+            studio) npm run test:e2e -- studio.spec.ts svelte.spec.ts ;;
+            public) npm run test:e2e -- viewer.spec.ts accessibility.spec.ts cartography.spec.ts ;;
+            engine) npm run test:e2e -- rendering.spec.ts loading-interaction.spec.ts providers.spec.ts ;;
+          esac
+      - if: matrix.component == 'engine' && needs.plan.outputs.full == 'true'
+        run: npm run test:production
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: browser-results
+          name: browser-results-${{ matrix.component }}
           path: |
             test-results/
             playwright-report/
@@ -80,7 +97,7 @@ jobs:
   formatting:
     name: Formatting
     needs: plan
-    if: needs.plan.outputs.mode == 'full'
+    if: needs.plan.outputs.mode == 'source'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -91,15 +108,45 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run format:check
       - run: npm run test:format
+      - if: needs.plan.outputs.components != '[]'
+        run: npm run typecheck && npm run check:code
+
+  docker:
+    name: Docker (${{ matrix.arch }})
+    needs: plan
+    if: needs.plan.outputs.mode == 'source' && needs.plan.outputs.components != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
+        if: matrix.arch == 'arm64'
+        with:
+          platforms: arm64
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - name: Check Compose and selected images on ${{ matrix.arch }}
+        env:
+          ATLAS_CI_COMPONENTS: ${{ needs.plan.outputs.components }}
+        run: npm run test:docker -- ${{ matrix.arch }}
 
   approved:
     name: CI approved
-    needs: [plan, policy, verify, formatting]
-    if: ${{ !cancelled() && needs.plan.outputs.mode == 'full' }}
+    needs: [plan, policy, verify, formatting, docker]
+    if: ${{ !cancelled() && needs.plan.outputs.mode == 'source' }}
     runs-on: ubuntu-latest
     steps:
       - name: Require every source gate
         env:
           RESULTS: ${{ toJSON(needs) }}
         run: |
-          node -e 'const jobs = JSON.parse(process.env.RESULTS); if (Object.values(jobs).some(job => job.result !== "success")) process.exit(1)'
+          node -e 'const jobs = JSON.parse(process.env.RESULTS); const docs = jobs.plan.outputs.components === "[]"; for(const [name, job] of Object.entries(jobs)) if(job.result !== (docs && ["verify", "docker"].includes(name) ? "skipped" : "success")) process.exit(1)'

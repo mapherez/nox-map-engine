@@ -1,0 +1,15 @@
+{
+  "maps": [
+    {
+      "mapId": "quiet-coast",
+      "title": "The Quiet Coast",
+      "thumbnail": {
+        "uri": "./thumbnail.png"
+      },
+      "currentSnapshotId": "base",
+      "snapshots": {
+        "base": "./map.json"
+      }
+    }
+  ]
+}

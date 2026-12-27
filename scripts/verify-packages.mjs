@@ -2,12 +2,18 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 const expected = {
-  core: ["validateSnapshot", "parseViewState", "importGeoJSON"],
+  core: [
+    "validateSnapshot",
+    "parseViewState",
+    "importGeoJSON",
+    "importLocalFeatures",
+    "measureLine",
+  ],
   "data-source-static": ["StaticHttpDataSource", "MemoryDataSource"],
   "renderer-openlayers": ["OpenLayersRenderer"],
   engine: ["createMapEngine"],
   controls: ["mountControls"],
-  cli: ["prepareMap", "run"],
+  cli: ["prepareMap", "importGis", "run"],
 };
 for (const [directory, exports] of Object.entries(expected)) {
   const pkg = JSON.parse(await readFile(`packages/${directory}/package.json`, "utf8"));

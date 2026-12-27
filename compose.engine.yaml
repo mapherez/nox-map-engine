@@ -1,0 +1,44 @@
+# Start this Yard project first. Only the two interfaces publish host ports.
+name: nox-map-engine
+services:
+  engine:
+    image: "${ATLAS_ENGINE_IMAGE:-ghcr.io/mapherez/nox-map-engine:${APP_IMAGE_TAG:-latest}}"
+    pull_policy: "${ATLAS_PULL_POLICY:-always}"
+    restart: unless-stopped
+    init: true
+    environment:
+      ATLAS_PRIVATE_HOST: atlas-engine-private
+      ATLAS_PUBLIC_HOST: atlas-engine-public
+      ATLAS_STUDIO_LAN_PORT: "${STUDIO_PORT:-4275}"
+      ATLAS_STUDIO_ORIGINS: "${ATLAS_STUDIO_ORIGINS:-}"
+    networks:
+      studio:
+        aliases: [atlas-engine-private]
+      public:
+        aliases: [atlas-engine-public]
+    volumes:
+      - private:/data/studio
+      - published:/data/published
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  studio:
+    name: "${ATLAS_STUDIO_NETWORK:-nox-map-studio-api}"
+  public:
+    name: "${ATLAS_PUBLIC_NETWORK:-nox-map-public-api}"
+
+volumes:
+  private:
+    name: "${ATLAS_PRIVATE_VOLUME:-nox-map-engine_private}"
+  published:
+    name: "${ATLAS_PUBLISHED_VOLUME:-nox-map-engine_published}"

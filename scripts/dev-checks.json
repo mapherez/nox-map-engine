@@ -12,6 +12,11 @@
       "command": "npm",
       "args": ["run", "check:code"],
       "cwd": "."
+    },
+    {
+      "command": "node",
+      "args": ["--test", "scripts/release-images.test.mjs"],
+      "cwd": "."
     }
   ]
 }

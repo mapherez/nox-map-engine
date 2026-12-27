@@ -1,6 +1,6 @@
 import { en as locale } from "./locales/en.js";
 import { z } from "zod";
-import type { Entity, MapSnapshot } from "./types.js";
+import type { Entity, Geometry, MapSnapshot, Position } from "./types.js";
 const num = z.number().finite();
 const id = z.string().min(1).max(256);
 export const positionSchema = z.tuple([num, num]);
@@ -13,18 +13,30 @@ const paintFields = {
   fill: z.string().optional(),
   stroke: z.string().optional(),
   strokeWidth: num.nonnegative().optional(),
+  strokeDash: z.array(num.positive()).max(64).optional(),
+  casingColor: z.string().optional(),
+  casingWidth: num.nonnegative().optional(),
   radius: num.positive().optional(),
   icon: asset.optional(),
   size: positionSchema.refine((p) => p.every((n) => n > 0)).optional(),
   anchor: positionSchema.optional(),
   textColor: z.string().optional(),
+  textHaloColor: z.string().optional(),
+  textHaloWidth: num.nonnegative().optional(),
+  labelPlacement: z.enum(["point", "line"]).optional(),
+  labelOffset: positionSchema.optional(),
   font: z.string().optional(),
   labelMinZoom: num.optional(),
   labelMaxZoom: num.optional(),
   priority: num.optional(),
 };
 const paint = z.object(paintFields);
-const style = z.object({ ...paintFields, hover: paint.optional(), selected: paint.optional() });
+export const styleSchema = z.object({
+  ...paintFields,
+  hover: paint.optional(),
+  selected: paint.optional(),
+});
+const line = z.array(positionSchema).min(2);
 const ring = z
   .array(positionSchema)
   .min(4)
@@ -32,6 +44,8 @@ const ring = z
 const polygon = z.array(ring).min(1);
 export const geometrySchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("Point"), coordinates: positionSchema }),
+  z.object({ type: z.literal("LineString"), coordinates: line }),
+  z.object({ type: z.literal("MultiLineString"), coordinates: z.array(line).min(1) }),
   z.object({ type: z.literal("Polygon"), coordinates: polygon }),
   z.object({ type: z.literal("MultiPolygon"), coordinates: z.array(polygon).min(1) }),
 ]);
@@ -42,7 +56,7 @@ export const entitySchema = z.object({
   label: z.string().optional(),
   description: z.string().optional(),
   styleId: id.optional(),
-  style: style.optional(),
+  style: styleSchema.optional(),
   metadata: z.record(z.string(), z.json()).optional(),
   contentRefs: z
     .array(z.object({ type: id, ref: z.string().min(1), title: z.string().optional() }))
@@ -85,7 +99,7 @@ const layerCommon = {
   order: num,
   visible: z.boolean(),
   opacity: num.min(0).max(1),
-  style: style.optional(),
+  style: styleSchema.optional(),
   minZoom: num.optional(),
   maxZoom: num.optional(),
 };
@@ -112,7 +126,7 @@ export const snapshotSchema = z.object({
   maxZoom: num.max(40).optional(),
   sources: z.array(sourceSchema),
   layers: z.array(layerSchema),
-  styles: z.record(z.string(), style).optional(),
+  styles: z.record(z.string(), styleSchema).optional(),
   entities: z.array(entitySchema),
 });
 export class MapError extends Error {
@@ -164,13 +178,31 @@ export function validateSnapshot(input: unknown): MapSnapshot {
   }
   return s;
 }
-export function positions(entity: Entity): [number, number][] {
-  const g = entity.geometry;
-  return g.type === "Point"
-    ? [g.coordinates]
-    : g.type === "Polygon"
-      ? g.coordinates.flat()
-      : g.coordinates.flat(2);
+// Keep separate paths intact so checks never connect two rings or disconnected legs.
+function paths(g: Geometry): Position[][] {
+  switch (g.type) {
+    case "Point":
+      return [[g.coordinates]];
+    case "LineString":
+      return [g.coordinates];
+    case "MultiLineString":
+    case "Polygon":
+      return g.coordinates;
+    case "MultiPolygon":
+      return g.coordinates.flat();
+  }
+}
+export function positions(entity: Entity): Position[] {
+  return paths(entity.geometry).flat();
+}
+export function validateGeographicGeometry(entity: Entity): void {
+  for (const path of paths(entity.geometry)) {
+    for (let i = 0; i < path.length; i++) {
+      validateGeographicPosition(path[i]);
+      if (i > 0 && Math.abs(path[i][0] - path[i - 1][0]) > 180)
+        throw new MapError("ANTIMERIDIAN", locale.unsupportedAntimeridian(entity.id));
+    }
+  }
 }
 export function validateGeographicPosition(p: [number, number]): void {
   if (Math.abs(p[0]) > 180 || Math.abs(p[1]) > 85.0511287798066)
@@ -182,14 +214,7 @@ export function validateEntityContext(entity: Entity, snapshot: MapSnapshot): vo
     throw new MapError("MISSING_LAYER", locale.missingEntityLayer(entity.id));
   if (entity.styleId && !snapshot.styles?.[entity.styleId])
     throw new MapError("MISSING_STYLE", locale.missingEntityStyle(entity.id));
-  if (snapshot.coordinateSystem.kind === "geographic") {
-    for (const p of positions(entity)) validateGeographicPosition(p);
-    const g = entity.geometry;
-    const rings =
-      g.type === "Point" ? [] : g.type === "Polygon" ? g.coordinates : g.coordinates.flat();
-    if (rings.some((r) => r.some((p, i) => i > 0 && Math.abs(p[0] - r[i - 1][0]) > 180)))
-      throw new MapError("ANTIMERIDIAN", locale.unsupportedAntimeridian(entity.id));
-  }
+  if (snapshot.coordinateSystem.kind === "geographic") validateGeographicGeometry(entity);
 }
 export function validateEntities(input: readonly Entity[], snapshot: MapSnapshot): Entity[] {
   assertSerializable(input);

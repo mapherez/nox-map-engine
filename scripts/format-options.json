@@ -4,6 +4,7 @@
   "useTabs": false,
   "tabWidth": 2,
   "sortPackageJson": false,
+  "svelte": true,
   "ignorePatterns": [
     "**/node_modules/**",
     "**/dist/**",

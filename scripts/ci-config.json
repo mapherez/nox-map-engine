@@ -2,10 +2,30 @@
   "workflow": "ci.yml",
   "marker": "nox-map-engine-Release:",
   "branch": "master",
+  "ciBranch": "master",
+  "requiredJobs": [
+    "CI approved",
+    "CI reuse policy tests",
+    "Verify ({component})",
+    "Formatting",
+    "Docker (amd64)",
+    "Docker (arm64)"
+  ],
+  "components": ["engine", "studio", "public"],
   "files": [
     {
       "path": "package.json",
       "fields": [["version"]]
+    },
+    {
+      "path": "apps/standalone/package.json",
+      "fields": [
+        ["version"],
+        ["dependencies", "@nox-map/controls"],
+        ["dependencies", "@nox-map/core"],
+        ["dependencies", "@nox-map/data-source-static"],
+        ["dependencies", "@nox-map/engine"]
+      ]
     },
     {
       "path": "packages/cli/package.json",
@@ -44,6 +64,11 @@
       "fields": [
         ["version"],
         ["packages", "", "version"],
+        ["packages", "apps/standalone", "version"],
+        ["packages", "apps/standalone", "dependencies", "@nox-map/controls"],
+        ["packages", "apps/standalone", "dependencies", "@nox-map/core"],
+        ["packages", "apps/standalone", "dependencies", "@nox-map/data-source-static"],
+        ["packages", "apps/standalone", "dependencies", "@nox-map/engine"],
         ["packages", "packages/cli", "version"],
         ["packages", "packages/controls", "version"],
         ["packages", "packages/core", "version"],

@@ -1,5 +1,8 @@
 export const en = {
   noDescription: "No description.",
+  length: "Length",
+  distance: (value: number, units: string) =>
+    `${value.toLocaleString("en", value > 0 && value < 0.01 ? { maximumSignificantDigits: 2 } : { maximumFractionDigits: 2 })} ${units}`,
   centerOnMap: "Center on map",
   centerEntity: "Center this entity on the map",
   mapNavigation: "Map navigation",

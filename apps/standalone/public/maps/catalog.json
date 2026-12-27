@@ -12,6 +12,13 @@
       }
     },
     {
+      "mapId": "quiet-coast",
+      "title": "The Quiet Coast",
+      "currentSnapshotId": "base",
+      "thumbnail": { "uri": "./quiet-coast/thumbnail.png" },
+      "snapshots": { "base": "./quiet-coast/map.json" }
+    },
+    {
       "mapId": "lisbon",
       "title": "Lisbon",
       "currentSnapshotId": "base",

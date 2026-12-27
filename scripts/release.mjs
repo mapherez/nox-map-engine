@@ -2,12 +2,21 @@ import { readFileSync, writeFileSync, realpathSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createInterface } from "node:readline/promises";
-import { config, git, versionTag, renderVersion, releaseRequest } from "./ci-policy.mjs";
+import {
+  config,
+  git,
+  componentTag,
+  parseTag,
+  versionFiles,
+  renderVersion,
+  releaseRequest,
+} from "./ci-policy.mjs";
 
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
-export function release(input, { root = repositoryRoot, cwd = process.cwd() } = {}) {
-  const tag = versionTag(input);
+export function release(component, input, { root = repositoryRoot, cwd = process.cwd() } = {}) {
+  const tag = componentTag(component, input);
+  const { version } = parseTag(tag);
   if (
     realpathSync(cwd) !== realpathSync(root) ||
     realpathSync(git(root, "rev-parse", "--show-toplevel")) !== realpathSync(root)
@@ -32,13 +41,14 @@ export function release(input, { root = repositoryRoot, cwd = process.cwd() } = 
   }
   git(root, "var", "GIT_AUTHOR_IDENT");
   git(root, "var", "GIT_COMMITTER_IDENT");
-  const current = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).version;
-  if (versionTag(current) === tag) throw new Error("Choose a new release version.");
-  const updates = config.files
+  const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+  const current = component === "engine" ? manifest.version : manifest.atlasVersions[component];
+  if (current === version) throw new Error("Choose a new release version.");
+  const updates = versionFiles(component)
     .map((spec) => {
       const path = join(root, spec.path);
       const original = readFileSync(path, "utf8");
-      return { path, spec, original, updated: renderVersion(original, spec, tag.slice(1)) };
+      return { path, spec, original, updated: renderVersion(original, spec, version) };
     })
     .filter((file) => file.original !== file.updated);
   let committed = false;
@@ -88,18 +98,22 @@ export function release(input, { root = repositoryRoot, cwd = process.cwd() } = 
 }
 
 async function main() {
-  if (process.argv.length > 3) throw new Error("Usage: npm run release -- X.Y.Z");
-  let version = process.argv[2];
-  if (!version) {
+  if (process.argv.length > 4)
+    throw new Error("Usage: npm run release -- <engine|studio|public> X.Y.Z");
+  let [component, version] = process.argv.slice(2);
+  if (!component || !version) {
+    if (component && !config.components.includes(component))
+      throw new Error("Choose engine, studio or public before the version.");
     const prompt = createInterface({ input: process.stdin, output: process.stdout });
     try {
-      version = await prompt.question("New version (X.Y.Z): ");
+      component ||= (await prompt.question("Component (engine, studio, public) ")).trim();
+      version ||= await prompt.question("New version (X.Y.Z) ");
     } finally {
       prompt.close();
     }
   }
-  if (!version?.trim()) throw new Error("Release cancelled.");
-  const result = release(version.trim());
+  if (!component || !version?.trim()) throw new Error("Release cancelled.");
+  const result = release(component, version.trim());
   console.log(
     `Published commit and tag ${result.tag}. Release reuses approved source CI; source tests are not repeated.`,
   );

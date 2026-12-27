@@ -1,7 +1,48 @@
-import type { Bounds, Camera, CoordinateSystem, Entity, Position } from "./types.js";
+import type {
+  Bounds,
+  Camera,
+  CoordinateSystem,
+  Entity,
+  Geometry,
+  LineGeometry,
+  Position,
+} from "./types.js";
 import { positions } from "./validation.js";
 export const EARTH_RADIUS = 6378137;
 export const MERCATOR_ZERO_RESOLUTION = (2 * Math.PI * EARTH_RADIUS) / 256;
+export function isLineGeometry(geometry: Geometry): geometry is LineGeometry {
+  return geometry.type === "LineString" || geometry.type === "MultiLineString";
+}
+
+// Mean-radius sphere for length, independent of the renderer's Mercator projection.
+function greatCircleMetres(a: Position, b: Position): number {
+  const radians = Math.PI / 180;
+  const h =
+    Math.sin(((b[1] - a[1]) * radians) / 2) ** 2 +
+    Math.cos(a[1] * radians) *
+      Math.cos(b[1] * radians) *
+      Math.sin(((b[0] - a[0]) * radians) / 2) ** 2;
+  return 2 * 6371008.8 * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+/** Sum segment lengths without bridging gaps between paths. Local values use map units. */
+export function measureLine(
+  geometry: LineGeometry,
+  cs: CoordinateSystem,
+): { length: number; units: string } {
+  let length = 0;
+  for (const part of geometry.type === "LineString"
+    ? [geometry.coordinates]
+    : geometry.coordinates) {
+    for (let i = 1; i < part.length; i++) {
+      const a = part[i - 1],
+        b = part[i];
+      length +=
+        cs.kind === "local" ? Math.hypot(b[0] - a[0], b[1] - a[1]) : greatCircleMetres(a, b);
+    }
+  }
+  return { length, units: cs.kind === "local" ? cs.units : "m" };
+}
 export function project(p: Position, cs: CoordinateSystem): Position {
   if (cs.kind === "local") return [p[0], -p[1]];
   return [

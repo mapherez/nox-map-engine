@@ -3,7 +3,11 @@ export type Bounds = [number, number, number, number];
 export type CoordinateSystem =
   | { kind: "local"; units: string }
   | { kind: "geographic"; crs: "EPSG:4326" };
+export type LineGeometry =
+  | { type: "LineString"; coordinates: Position[] }
+  | { type: "MultiLineString"; coordinates: Position[][] };
 export type Geometry =
+  | LineGeometry
   | { type: "Point"; coordinates: Position }
   | { type: "Polygon"; coordinates: Position[][] }
   | { type: "MultiPolygon"; coordinates: Position[][][] };
@@ -24,11 +28,18 @@ export interface Paint {
   fill?: string;
   stroke?: string;
   strokeWidth?: number;
+  strokeDash?: number[];
+  casingColor?: string;
+  casingWidth?: number;
   radius?: number;
   icon?: AssetRef;
   size?: Position;
   anchor?: Position;
   textColor?: string;
+  textHaloColor?: string;
+  textHaloWidth?: number;
+  labelPlacement?: "point" | "line";
+  labelOffset?: Position;
   font?: string;
   labelMinZoom?: number;
   labelMaxZoom?: number;
@@ -146,6 +157,7 @@ export interface Hit {
   cluster: boolean;
 }
 export interface EngineEvents {
+  mapclick: { position: Position; hits: readonly Hit[]; preventDefault(): void };
   loadingchange: { loading: boolean; mapId: string };
   mapchange: { mapId: string; snapshotId: string };
   viewchange: { camera: Camera; cause: ViewCause; settled: boolean };
@@ -160,7 +172,7 @@ export interface EngineEvents {
 }
 export interface RendererCallbacks {
   view(camera: Camera, settled: boolean): void;
-  click(hits: Hit[]): void;
+  click(hits: Hit[], position?: Position): void;
   hover(hits: Hit[], pixel: Position): void;
   clear(): void;
   error(error: Error): void;

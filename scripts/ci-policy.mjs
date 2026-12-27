@@ -18,6 +18,85 @@ export function versionTag(input) {
   return `v${version}`;
 }
 
+export function componentTag(component, input) {
+  if (!config.components.includes(component)) throw new Error("Choose engine, studio or public.");
+  return component + "-" + versionTag(input);
+}
+
+export function parseTag(tag) {
+  const match = /^(engine|studio|public)-v(.+)$/.exec(tag);
+  if (!match || componentTag(match[1], match[2]) !== tag)
+    throw new Error("Expected an exact release tag for one component.");
+  return { component: match[1], version: match[2] };
+}
+
+export function versionFiles(component) {
+  if (!config.components.includes(component)) throw new Error("Unknown component.");
+  return component === "engine"
+    ? config.files
+    : [{ path: "package.json", fields: [["atlasVersions", component]] }];
+}
+
+// Shared contracts and unknown paths fail closed. Use the same ownership rules for
+// pushes, pull requests and proving that an earlier component approval still applies.
+function owners(path) {
+  const compose = /^compose\.(engine|public|studio)\.yaml$/.exec(path);
+  if (compose) return [compose[1]];
+  if (/^(docs\/|README\.md$|DEVELOPMENT\.md$)/.test(path)) return [];
+  if (
+    /^apps\/standalone\/(studio\.html|src\/(studio\/|locales\/studio\.ts))/.test(path) ||
+    /^scripts\/pack-studio\.ts$/.test(path)
+  )
+    return ["studio"];
+  if (
+    /^apps\/standalone\/(index\.html|public\/|src\/(Viewer\.svelte|Explorer\.svelte|main\.ts|style\.css|bootstrap\.ts|viewer\.ts)$)/.test(
+      path,
+    ) ||
+    path.startsWith("apps/reader/")
+  )
+    return ["public"];
+  if (path.startsWith("apps/standalone/")) return ["studio", "public"];
+  if (path === "apps/studio-api.ts") return ["engine", "studio"];
+  if (
+    /^(apps\/(server|engine)\/|packages\/|scripts\/(verify-packages\.mjs|studio-gis\.ts)$)/.test(
+      path,
+    )
+  )
+    return ["engine"];
+  return config.components;
+}
+
+export function affectedComponents(paths) {
+  const affected = new Set(paths.flatMap(owners));
+  return config.components.filter((name) => affected.has(name));
+}
+
+function changes(root, base, revision) {
+  return git(root, "diff", "--no-renames", "--name-only", "-z", base, revision)
+    .split("\0")
+    .filter(Boolean);
+}
+
+export function planCI(root, revision, base, event) {
+  if (event === "push") {
+    const request = releaseRequest(root, revision);
+    if (request && request.sourceSha === base) return { mode: "release", components: [] };
+  }
+  let components = config.components;
+  if (
+    ["push", "pull_request"].includes(event) &&
+    /^[a-f0-9]{40}$/.test(base) &&
+    !/^0+$/.test(base)
+  ) {
+    try {
+      components = affectedComponents(changes(root, base, revision));
+    } catch {
+      // A force-push may leave the old revision unreachable.
+    }
+  }
+  return { mode: "source", components };
+}
+
 export function git(root, ...args) {
   return execFileSync("git", args, {
     cwd: root,
@@ -77,10 +156,11 @@ export function releaseRequest(root, revision, { requireTag = false, expectedTag
   const markers = message.split("\n").filter((line) => line.startsWith(config.marker));
   if (!markers.length) return null;
   if (markers.length !== 1) throw new Error("Ambiguous release request.");
-  const input = markers[0].slice(config.marker.length + 1);
-  const tag = versionTag(input);
+  const tag = markers[0].slice(config.marker.length + 1);
+  const { component, version } = parseTag(tag);
+  const files = versionFiles(component);
   if (
-    markers[0] !== `${config.marker} ${config.markerVersionOnly ? tag.slice(1) : tag}` ||
+    markers[0] !== `${config.marker} ${tag}` ||
     message.split("\n")[0] !== `chore: release ${tag}` ||
     (expectedTag && expectedTag !== tag)
   ) {
@@ -96,18 +176,14 @@ export function releaseRequest(root, revision, { requireTag = false, expectedTag
   for (const record of records) {
     const [metadata, path] = record.split("\t");
     const [beforeMode, afterMode, , , status] = metadata.slice(1).split(" ");
-    if (
-      beforeMode !== afterMode ||
-      status !== "M" ||
-      !config.files.some((spec) => spec.path === path)
-    ) {
+    if (beforeMode !== afterMode || status !== "M" || !files.some((spec) => spec.path === path)) {
       throw new Error("A release can only change the configured version fields.");
     }
   }
-  for (const spec of config.files) {
+  for (const spec of files) {
     const before = git(root, "show", `${sourceSha}:${spec.path}`);
     const after = git(root, "show", `${revision}:${spec.path}`);
-    const expected = renderVersion(before, spec, tag.slice(1));
+    const expected = renderVersion(before, spec, version);
     const equal = spec.fields
       ? isDeepStrictEqual(JSON.parse(expected), JSON.parse(after))
       : expected === after;
@@ -121,10 +197,10 @@ export function releaseRequest(root, revision, { requireTag = false, expectedTag
   ) {
     throw new Error("The annotated release tag does not match the request.");
   }
-  return { tag, sourceSha };
+  return { tag, component, version, sourceSha };
 }
 
-export function ciApproved(run, jobs, sourceSha, repository) {
+export function ciApproved(run, jobs, sourceSha, repository, component) {
   if (
     run.head_sha !== sourceSha ||
     run.event !== "push" ||
@@ -135,7 +211,9 @@ export function ciApproved(run, jobs, sourceSha, repository) {
     run.path?.split("@")[0] !== `.github/workflows/${config.workflow}`
   )
     return false;
-  return (config.requiredJobs ?? ["CI approved"]).every((name) => {
+  if (!config.components.includes(component)) return false;
+  return config.requiredJobs.every((pattern) => {
+    const name = pattern.replace("{component}", component);
     const matches = jobs.filter((job) => job.name === name);
     return (
       matches.length === 1 &&
@@ -152,6 +230,8 @@ export async function findApprovedCI({
   owner,
   repo,
   sourceSha,
+  component,
+  root,
   sleep = (ms) => new Promise((done) => setTimeout(done, ms)),
   attempts = 120,
 }) {
@@ -193,7 +273,18 @@ export async function findApprovedCI({
         filter: "latest",
         per_page: 100,
       });
-      if (ciApproved(run, jobs, sourceSha, `${owner}/${repo}`)) return run.id;
+      if (ciApproved(run, jobs, sourceSha, `${owner}/${repo}`, component))
+        return { runId: run.id, sourceSha };
+      if (
+        root &&
+        !jobs.some((job) => job.name === "Verify (" + component + ")") &&
+        ["CI approved", "Formatting", "CI reuse policy tests"].every((name) =>
+          jobs.some((job) => job.name === name && job.conclusion === "success"),
+        )
+      ) {
+        const previous = await earlierApproval({ root, github, owner, repo, component, sourceSha });
+        if (previous) return previous;
+      }
     }
     if (!pending || attempt === attempts - 1) break;
     await sleep(15000);
@@ -201,6 +292,40 @@ export async function findApprovedCI({
   throw new Error(
     `Source ${sourceSha} has no successful push CI approval. Release stopped before building; fix or rerun that source CI, then rerun Release.`,
   );
+}
+
+// A later push may have touched only the other UI. Walk first parents and stop
+// at the first changed input. Never trust a skipped, failed or unrelated build.
+async function earlierApproval({ root, github, owner, repo, component, sourceSha }) {
+  const { data } = await github.rest.actions.listWorkflowRuns({
+    owner,
+    repo,
+    workflow_id: config.workflow,
+    event: "push",
+    branch: config.ciBranch,
+    per_page: 100,
+  });
+  const history = git(root, "rev-list", "--first-parent", "--max-count=101", sourceSha).split("\n");
+  for (let i = 1; i < history.length; i++) {
+    const [head, parent] = [history[i - 1], history[i]];
+    if (
+      !releaseRequest(root, head, { requireTag: true }) &&
+      affectedComponents(changes(root, parent, head)).includes(component)
+    )
+      break;
+    const run = data.workflow_runs.find((candidate) => candidate.head_sha === parent);
+    if (!run) continue;
+    const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+      owner,
+      repo,
+      run_id: run.id,
+      filter: "latest",
+      per_page: 100,
+    });
+    if (ciApproved(run, jobs, parent, `${owner}/${repo}`, component))
+      return { sourceSha: parent, runId: run.id };
+    if (jobs.some((job) => job.name === "Verify (" + component + ")")) break;
+  }
 }
 
 export async function requireApprovedCI({
@@ -213,15 +338,36 @@ export async function requireApprovedCI({
   ...options
 }) {
   const request = releaseRequest(root, revision, { requireTag: Boolean(tag), expectedTag: tag });
-  if (tag && !request) throw new Error("Tag does not identify a version-only release request.");
-  const sourceSha = request?.sourceSha ?? revision;
-  const runId = await findApprovedCI({ github, owner, repo, sourceSha, ...options });
-  return { sourceSha, runId };
+  if (!request) throw new Error("Tag does not identify a version-only release request.");
+  let { sourceSha } = request;
+  // Skip only verified annotated version commits between consecutive releases.
+  for (;;) {
+    const prior = releaseRequest(root, sourceSha, { requireTag: true });
+    if (!prior) break;
+    sourceSha = prior.sourceSha;
+  }
+  const approval = await findApprovedCI({
+    github,
+    owner,
+    repo,
+    sourceSha,
+    component: request.component,
+    root,
+    ...options,
+  });
+  return { ...approval, component: request.component, version: request.version };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const [command, revision, tag] = process.argv.slice(2);
+    if (command === "plan") {
+      const plan = planCI(process.cwd(), revision, tag, process.env.GITHUB_EVENT_NAME);
+      console.log("mode=" + plan.mode);
+      console.log("components=" + JSON.stringify(plan.components));
+      console.log("full=" + (plan.components.length === config.components.length));
+      process.exit(0);
+    }
     const request = releaseRequest(process.cwd(), revision, {
       requireTag: command === "verify",
       expectedTag: tag,

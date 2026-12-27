@@ -12,7 +12,7 @@ test.beforeEach(async ({ page }) => {
 });
 test("loads raster, navigates, picks points and exposes metadata without page errors", async ({
   page,
-}, info) => {
+}) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await expect(page.locator("#map canvas").first()).toBeVisible();
@@ -31,7 +31,6 @@ test("loads raster, navigates, picks points and exposes metadata without page er
     return e.pick(e.mapToScreen([500, 400])!).flatMap((h) => h.entityIds);
   });
   expect(selected).toContain("point");
-  await page.screenshot({ path: `output/playwright/${info.project.name}.png`, fullPage: true });
   expect(errors).toEqual([]);
 });
 test("respects polygon holes and hidden layers", async ({ page }) => {
@@ -127,6 +126,10 @@ test("switches to geographic XYZ with a mock tile service", async ({ page }) => 
   expect(point[0]).toBeCloseTo(-9.1335, 6);
   expect(point[1]).toBeCloseTo(38.7139, 6);
   await expect(page.locator("#attribution")).toContainText("OpenStreetMap");
+  await expect(page.locator("#scale-value")).toHaveText("1 km");
+  // At Lisbon's latitude and zoom 13, 1 km covers approximately 67 CSS pixels.
+  const pixels = (await page.locator("#scale-line").boundingBox())!.width;
+  expect(pixels).toBeCloseTo(67, 0);
 });
 test("cleans up twenty lifecycles and supports independent instances", async ({ page }) => {
   const result = await page.evaluate(async () => {

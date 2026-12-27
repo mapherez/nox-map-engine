@@ -11,7 +11,7 @@ test("viewer has labelled controls, landmarks and no serious accessibility viola
     "placeholder",
     "Search the map…",
   );
-  await expect(page.locator("#catalog-status")).toHaveText("2 maps available");
+  await expect(page.locator("#catalog-status")).toHaveText("3 maps available");
   const results = await new AxeBuilder({ page }).analyze();
   expect(
     results.violations.filter((v) => ["serious", "critical"].includes(v.impact ?? "")),

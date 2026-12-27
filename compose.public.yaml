@@ -1,0 +1,29 @@
+# Standalone NoX Yard project. Keep the Studio on a trusted network.
+name: nox-map-public
+services:
+  public:
+    image: "${ATLAS_PUBLIC_IMAGE:-ghcr.io/mapherez/nox-map-public:${APP_IMAGE_TAG:-latest}}"
+    pull_policy: "${ATLAS_PULL_POLICY:-always}"
+    restart: unless-stopped
+    init: true
+    ports:
+      - "${PUBLIC_BIND_IP:-0.0.0.0}:${PUBLIC_PORT:-4276}:4176"
+    environment:
+      ATLAS_BASE_PATH: "${ATLAS_BASE_PATH:-/}"
+    networks: [public]
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  public:
+    name: "${ATLAS_PUBLIC_NETWORK:-nox-map-public-api}"
+    external: true

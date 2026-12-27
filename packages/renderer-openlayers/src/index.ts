@@ -2,6 +2,8 @@ import OlMap from "ol/Map.js";
 import View from "ol/View.js";
 import Feature, { type FeatureLike } from "ol/Feature.js";
 import Point from "ol/geom/Point.js";
+import LineString from "ol/geom/LineString.js";
+import MultiLineString from "ol/geom/MultiLineString.js";
 import Polygon from "ol/geom/Polygon.js";
 import MultiPolygon from "ol/geom/MultiPolygon.js";
 import type OlGeometry from "ol/geom/Geometry.js";
@@ -27,11 +29,11 @@ import { defaults as defaultInteractions } from "ol/interaction/defaults.js";
 import DragPan from "ol/interaction/DragPan.js";
 import KeyboardPan from "ol/interaction/KeyboardPan.js";
 import KeyboardZoom from "ol/interaction/KeyboardZoom.js";
-import type MapBrowserEvent from "ol/MapBrowserEvent.js";
 import {
   project,
   unproject,
   projectBounds,
+  isLineGeometry,
   zoomResolution,
   resolutionZoom,
   type Bounds,
@@ -63,7 +65,7 @@ export interface RendererOptions {
 }
 interface VectorRecord {
   points: VectorSource<Feature<OlGeometry>>;
-  polygons: VectorSource<Feature<OlGeometry>>;
+  shapes: VectorSource<Feature<OlGeometry>>;
   cluster?: Cluster;
   layers: BaseLayer[];
 }
@@ -75,7 +77,7 @@ interface Prepared {
   vectors: Map<string, VectorRecord>;
   features: Map<string, Feature<OlGeometry>>;
   entities: Map<string, Entity>;
-  styles: Map<string, Style>;
+  styles: Map<string, Style | Style[]>;
   icons: Map<string, HTMLImageElement | null>;
   subscriptions: (() => void)[];
 }
@@ -103,6 +105,7 @@ class GestureCluster extends Cluster {
     super.loadFeatures(extent, this.settledResolution, projection);
   }
 }
+const overlayOrder = { hover: 999_999, selected: 1_000_000 };
 export class OpenLayersRenderer implements RendererPort {
   private map!: OlMap;
   private container!: HTMLElement;
@@ -110,8 +113,11 @@ export class OpenLayersRenderer implements RendererPort {
   private prepared?: Prepared;
   private selection = new VectorSource<Feature<OlGeometry>>();
   private hoverSource = new VectorSource<Feature<OlGeometry>>();
-  private selectionLayer = new VectorLayer({ source: this.selection, zIndex: 1_000_000 });
-  private hoverLayer = new VectorLayer({ source: this.hoverSource, zIndex: 999_999 });
+  private selectionLayer = new VectorLayer({
+    source: this.selection,
+    zIndex: overlayOrder.selected,
+  });
+  private hoverLayer = new VectorLayer({ source: this.hoverSource, zIndex: overlayOrder.hover });
   private observer?: ResizeObserver;
   private hoverFrame = 0;
   private latestPixel?: Position;
@@ -191,7 +197,13 @@ export class OpenLayersRenderer implements RendererPort {
     };
     container.addEventListener("keydown", key);
     this.cleanup.push(() => container.removeEventListener("keydown", key));
-    this.map.on("singleclick", (event) => callbacks.click(this.pick(event.pixel as Position)));
+    this.map.on("singleclick", (event) => {
+      if (this.prepared)
+        callbacks.click(
+          this.pick(event.pixel as Position),
+          unproject(event.coordinate as Position, this.prepared.snapshot.coordinateSystem),
+        );
+    });
     this.map.on("pointermove", (event) => {
       if (
         event.dragging ||
@@ -231,6 +243,9 @@ export class OpenLayersRenderer implements RendererPort {
     const g = entity.geometry,
       transform = (p: Position) => project(p, snapshot.coordinateSystem);
     if (g.type === "Point") return new Point(transform(g.coordinates));
+    if (g.type === "LineString") return new LineString(g.coordinates.map(transform));
+    if (g.type === "MultiLineString")
+      return new MultiLineString(g.coordinates.map((path) => path.map(transform)));
     if (g.type === "Polygon") return new Polygon(g.coordinates.map((r) => r.map(transform)));
     return new MultiPolygon(g.coordinates.map((poly) => poly.map((r) => r.map(transform))));
   }
@@ -240,7 +255,6 @@ export class OpenLayersRenderer implements RendererPort {
     return f;
   }
   private raster(source: RasterSource, p: Prepared, budgetPixels: number): BaseLayer {
-    const snapshot = p.snapshot;
     if (source.type === "image") {
       const [x, y] = source.origin,
         w = source.width * source.unitsPerPixel,
@@ -255,8 +269,15 @@ export class OpenLayersRenderer implements RendererPort {
               const image = await p.assets.image(source.asset);
               return { image, extent, resolution: source.unitsPerPixel, pixelRatio: 1 };
             } catch (error) {
-              if (!this.dead && this.prepared === p && (error as Error).name !== "AbortError")
-                this.callbacks.error(error as Error);
+              // OpenLayers logs any rejected image load. A retired view has no consumer.
+              if (this.dead || this.prepared !== p)
+                return {
+                  image: document.createElement("canvas"),
+                  extent,
+                  resolution: source.unitsPerPixel,
+                  pixelRatio: 1,
+                };
+              if ((error as Error).name !== "AbortError") this.callbacks.error(error as Error);
               throw error;
             }
           },
@@ -375,7 +396,7 @@ export class OpenLayersRenderer implements RendererPort {
             features: features.filter((f) => f.getGeometry() instanceof Point),
             wrapX: false,
           });
-          const polygons = new VectorSource({
+          const shapes = new VectorSource({
             features: features.filter((f) => !(f.getGeometry() instanceof Point)),
             wrapX: false,
           });
@@ -384,8 +405,8 @@ export class OpenLayersRenderer implements RendererPort {
             : undefined;
           const style = (feature: FeatureLike, resolution: number) =>
             this.style(feature as Feature<OlGeometry>, layer, p, resolution, "normal");
-          const polyLayer = new VectorImageLayer({
-            source: polygons,
+          const shapeLayer = new VectorImageLayer({
+            source: shapes,
             style,
             imageRatio: 1.25,
             renderBuffer: 64,
@@ -397,10 +418,10 @@ export class OpenLayersRenderer implements RendererPort {
             declutter: "nox-labels",
             renderBuffer: 64,
           });
-          polyLayer.set("noxPick", true);
+          shapeLayer.set("noxPick", true);
           pointLayer.set("noxPick", true);
-          layers.push(polyLayer, pointLayer);
-          p.vectors.set(layer.id, { points, polygons, cluster, layers });
+          layers.push(shapeLayer, pointLayer);
+          p.vectors.set(layer.id, { points, shapes, cluster, layers });
         }
         for (const l of layers) {
           l.setVisible(layer.visible);
@@ -445,7 +466,7 @@ export class OpenLayersRenderer implements RendererPort {
     p: Prepared,
     resolution: number,
     state: "normal" | "hover" | "selected",
-  ): Style {
+  ): Style | Style[] {
     const cluster = feature.get("features") as Feature<OlGeometry>[] | undefined;
     if (cluster && cluster.length > 1) {
       const key = `cluster:${cluster.length}`;
@@ -490,7 +511,8 @@ export class OpenLayersRenderer implements RendererPort {
       (zoom >= (paint.labelMinZoom ?? -Infinity) && zoom <= (paint.labelMaxZoom ?? Infinity))
         ? entity.label
         : undefined;
-    const key = `${JSON.stringify(paint)}|${label ?? ""}`;
+    const line = isLineGeometry(entity.geometry);
+    const key = `${entity.geometry.type}|${state}|${JSON.stringify(paint)}|${label ?? ""}`;
     const existing = p.styles.get(key);
     if (existing) return existing;
     let image: Icon | CircleStyle = new CircleStyle({
@@ -526,7 +548,8 @@ export class OpenLayersRenderer implements RendererPort {
           });
       }
     }
-    const value = new Style({
+    const zIndex = state === "normal" ? (paint.priority ?? 0) : 1_000_000;
+    const foreground = new Style({
       image,
       fill: new Fill({
         color:
@@ -534,18 +557,43 @@ export class OpenLayersRenderer implements RendererPort {
             ? "#68e0bc33"
             : paint.fill,
       }),
-      stroke: new Stroke({ color: paint.stroke, width: paint.strokeWidth }),
+      stroke: new Stroke({
+        color: paint.stroke,
+        width: paint.strokeWidth,
+        lineDash: paint.strokeDash,
+      }),
       text: label
         ? new Text({
             text: label,
             font: paint.font,
-            offsetY: entity.geometry.type === "Point" ? -20 : 0,
+            placement: line ? (paint.labelPlacement ?? "line") : "point",
+            offsetX: paint.labelOffset?.[0],
+            offsetY: paint.labelOffset?.[1] ?? (entity.geometry.type === "Point" ? -20 : 0),
             fill: new Fill({ color: paint.textColor }),
-            stroke: new Stroke({ color: "#11211c", width: 3 }),
+            stroke:
+              paint.textHaloWidth === 0
+                ? undefined
+                : new Stroke({
+                    color: paint.textHaloColor ?? "#11211c",
+                    width: paint.textHaloWidth ?? 3,
+                  }),
           })
         : undefined,
-      zIndex: state === "normal" ? (paint.priority ?? 0) : 1_000_000,
+      zIndex,
     });
+    const value =
+      line && paint.casingColor && paint.casingWidth
+        ? [
+            new Style({
+              zIndex,
+              stroke: new Stroke({
+                color: paint.casingColor,
+                width: (paint.strokeWidth ?? 2) + 2 * paint.casingWidth,
+              }),
+            }),
+            foreground,
+          ]
+        : foreground;
     // Bound style retention for callbacks depending on fractional zoom.
     if (p.styles.size > 12000) p.styles.clear();
     p.styles.set(key, value);
@@ -643,6 +691,12 @@ export class OpenLayersRenderer implements RendererPort {
     source.clear();
     if (!entity || !this.prepared) return;
     const p = this.prepared;
+    // Draw the route highlight after its linework but below higher layers such as town markers.
+    const overlay = state === "hover" ? this.hoverLayer : this.selectionLayer;
+    const lineOrder = isLineGeometry(entity.geometry)
+      ? p.layers.get(entity.layerId)?.[0].getZIndex()
+      : undefined;
+    overlay.setZIndex(lineOrder ?? overlayOrder[state]);
     const f = this.feature(entity, p.snapshot);
     f.setStyle((_feature, resolution) =>
       this.style(
@@ -672,7 +726,7 @@ export class OpenLayersRenderer implements RendererPort {
         record = p.vectors.get(entity.layerId)!;
       p.entities.set(entity.id, entity);
       p.features.set(entity.id, f);
-      const source = entity.geometry.type === "Point" ? record.points : record.polygons;
+      const source = entity.geometry.type === "Point" ? record.points : record.shapes;
       const list = grouped.get(source) ?? [];
       list.push(f);
       grouped.set(source, list);
@@ -688,7 +742,7 @@ export class OpenLayersRenderer implements RendererPort {
         feature = p.features.get(id);
       if (!entity || !feature) continue;
       const record = p.vectors.get(entity.layerId)!;
-      const source = entity.geometry.type === "Point" ? record.points : record.polygons;
+      const source = entity.geometry.type === "Point" ? record.points : record.shapes;
       const list = grouped.get(source) ?? [];
       list.push(feature);
       grouped.set(source, list);
@@ -705,7 +759,7 @@ export class OpenLayersRenderer implements RendererPort {
     for (const record of p.vectors.values()) {
       record.cluster?.setSource(null);
       record.points.clear(true);
-      record.polygons.clear(true);
+      record.shapes.clear(true);
     }
     for (const layers of p.layers.values())
       for (const layer of layers) {

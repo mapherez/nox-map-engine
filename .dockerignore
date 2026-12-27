@@ -1,0 +1,28 @@
+# Allow only the dependency manifests and sources used by scripts/build.mjs --services.
+# No Git metadata, dotenv files, drafts, public fixtures, build outputs or databases.
+**
+!package.json
+!package-lock.json
+!tsconfig.json
+!scripts/build.mjs
+!scripts/locale-html.ts
+!apps/studio-api.ts
+!apps/engine/*.ts
+!apps/server/*.ts
+!apps/reader/*.ts
+!apps/standalone/package.json
+!apps/standalone/files.ts
+!apps/standalone/host/main.ts
+!apps/standalone/tsconfig.json
+!apps/standalone/vite.config.ts
+!apps/standalone/index.html
+!apps/standalone/studio.html
+!apps/standalone/src/**/*.ts
+!apps/standalone/src/**/*.css
+!apps/standalone/src/**/*.svelte
+!packages/*/package.json
+!packages/*/src/**/*.ts
+!packages/*/src/**/*.css
+packages/cli/src
+**/*.test.ts
+**/node_modules

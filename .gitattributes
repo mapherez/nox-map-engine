@@ -35,6 +35,7 @@
 *.conf text eol=lf
 *.template text eol=lf
 *.txt text eol=lf
+*.gpkg binary
 Dockerfile text eol=lf
 *.Dockerfile text eol=lf
 Makefile text eol=lf

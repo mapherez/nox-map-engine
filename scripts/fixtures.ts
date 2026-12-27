@@ -4,6 +4,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fixture } from "../tests/fixtures.js";
 import { prepareMap } from "../packages/cli/src/index.js";
+import coast from "../apps/standalone/public/maps/quiet-coast/map.json" with { type: "json" };
 import type { MapSnapshot } from "@nox-map/core";
 const root = "apps/standalone/public/maps";
 await mkdir(join(root, "local"), { recursive: true });
@@ -211,6 +212,13 @@ await writeFile(
           currentSnapshotId: "base",
           thumbnail: { uri: "./local/thumbnail.png" },
           snapshots: { base: "./local/map.json" },
+        },
+        {
+          mapId: coast.mapId,
+          title: coast.title,
+          currentSnapshotId: "base",
+          thumbnail: { uri: "./quiet-coast/thumbnail.png" },
+          snapshots: { base: "./quiet-coast/map.json" },
         },
         {
           mapId: "lisbon",

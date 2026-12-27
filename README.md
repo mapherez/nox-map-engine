@@ -108,6 +108,7 @@ Entities can represent anything from a single location to an entire region.
 Supported geometries include:
 
 - **Points** — Individual locations, markers, or landmarks.
+- **LineStrings and MultiLineStrings** — Rivers, paths, roads and journeys with measurable lengths.
 - **Polygons** — Areas, territories, regions, and boundaries.
 - **MultiPolygons** — Entities composed of multiple distinct areas.
 
@@ -253,16 +254,6 @@ NoX Map Engine can be used inside a regular web page or integrated into applicat
 
 The engine manages its own rendering lifecycle and exposes a typed API for application integration.
 
-Examples are included for:
-
-- Vanilla JavaScript and TypeScript.
-- React.
-- WebView-based applications.
-
-A WebView example demonstrates how a native host can provide data and receive selection events.
-
-The current repository includes a WebView integration example; native-device compatibility still requires validation on the target platforms.
-
 ### Performance-conscious rendering
 
 The engine is designed to handle map navigation and interaction with large datasets.
@@ -270,7 +261,7 @@ The engine is designed to handle map navigation and interaction with large datas
 Its rendering architecture includes:
 
 - Raster tile loading and asset management.
-- Vector rendering for markers and polygons.
+- Vector rendering for markers, lines and polygons.
 - Spatial indexing for entity interaction.
 - Marker clustering.
 - Label decluttering.
@@ -310,19 +301,21 @@ NoX Atlas includes:
 - A searchable list of map entities.
 - Entity selection and contextual details.
 - Navigation and zoom controls.
+- A scale bar and distance measurements with intermediate stops, point snapping and undo.
 - Coordinate and map information.
 - Shareable links to the current view.
 
 ### Included demonstration maps
 
-The repository includes two sample maps:
+The repository includes three sample maps.
 
-| Map                    | Description                                                                                    |
-| ---------------------- | ---------------------------------------------------------------------------------------------- |
-| **Costa de Esmeralda** | An illustrated map demonstrating local coordinates, custom entities, layers, and interactions. |
-| **Lisboa**             | A geographic map demonstrating real-world coordinates and XYZ map tiles.                       |
+| Map                 | Description                                                                                                 |
+| ------------------- | ----------------------------------------------------------------------------------------------------------- |
+| **Emerald Coast**   | An illustrated map demonstrating local coordinates, custom entities, layers, and interactions.              |
+| **The Quiet Coast** | A fictional region with an editable GeoPackage, shaded relief, waterways, roads, settlements and a journey. |
+| **Lisbon**          | A geographic map demonstrating real-world coordinates and XYZ map tiles.                                    |
 
-The illustrated map can run using local assets.
+Both fictional maps run using local assets. In **The Quiet Coast**, select **Lantern Trail** to inspect the 73.11 km route. Hide **Journeys** to reveal the road underneath. Choose **Measure** and click the towns to plan your own trip. **Done** clears the sketch.
 
 The geographic demonstration uses OpenStreetMap tiles and requires network access.
 
@@ -379,11 +372,63 @@ The included map catalog is loaded automatically.
 
 You can switch between the demonstration maps, navigate, interact with entities, and explore the available layers.
 
+### Run the Viewer and Studio
+
+After `npm run build`, start the three processes in separate terminals. The default npm configuration listens on loopback.
+
+| Command                | Purpose                                                                                            |
+| ---------------------- | -------------------------------------------------------------------------------------------------- |
+| `npm run engine:serve` | Private API on 4175, public API on 4176, versioned browser modules, SQLite and published editions. |
+| `npm run studio:ui`    | [Studio](http://127.0.0.1:4275/) for editing, preview and publication.                             |
+| `npm run public:ui`    | [Public](http://127.0.0.1:4276/) for readers.                                                      |
+
+For a single service, use `build:engine`, `build:studio` or `build:public`. The two UIs fetch their modules from the Engine. The full local build also supports the file editor on 4174 (`preview:studio`) and sample atlas on 4173 (`preview:public`).
+
+### Run the Engine APIs without a UI
+
+Run only `npm run engine:serve`. Both root pages return 404. See [API contracts](docs/api.md#contratos-da-fase-4b) for endpoints, sessions and the JavaScript module.
+
+The full build retains `studio:serve` and `atlas:serve` for the older local layout. Stop the Engine before using that pair. Both modes use the same ports and project library.
+
+### Docker Compose
+
+Create three NoX Yard projects on the same host. Start [Engine](compose.engine.yaml) first, then [Studio](compose.studio.yaml) and [Public](compose.public.yaml). Engine owns both volumes and provides a separate Docker network for each UI. The UI ports bind to `0.0.0.0` on 4275 and 4276. **Studio has no user login.** Keep it on a trusted LAN. Only Public should be externally accessible.
+
+The [Compose guide](docs/docker.md) covers configuration and recovery. Each [release](DEVELOPMENT.md#releases-independentes) publishes one component. The deployment files require the corresponding images to be available.
+
+## Draw a world in Map Studio
+
+Start the Engine and Studio UI and open [Map Studio](http://127.0.0.1:4275/). Use **Import** for a private copy of an existing `.atlas.json` or **New** for an editable island. Use **Terrain & water** to reshape the coast and **Add feature** to draw mountain ranges, forest, desert, rivers, roads or towns. **Physical** and **Elevation** use the same local terrain model.
+
+**Apply** saves a revision to `.atlas-data/database/atlas.sqlite`. Check for **Saved · v…** before closing. **Library** groups maps by world and offers version recovery. **Export JSON** includes private notes. **Map PNG** exports the entire map as an image. Use `npm run studio:backup` to back up the library, then see the [Studio guide](docs/studio.md) for recovery, portable HTML and QGIS exchange.
+
+The [development editor](http://127.0.0.1:5173/studio.html) under `npm run dev`, the static preview and portable HTML use **Open** and **Save project**. Changes in those modes stay in the tab until downloaded.
+
+## Publish a reviewed edition locally
+
+Start the three processes above. Open **Publish** on a saved map in Studio, choose a public title and select the geography to reveal. **Label & text** sets reader-facing text independently of author notes. **Preview** renders the candidate edition in Studio’s own review panel. Review the changes, then use **Publish edition** to make it available on port 4276. Publish only content that readers may keep.
+
+The reader starts with an empty catalog. It works while Studio is offline. **Publish → Editions** lets you review an archived edition for rollback or withdraw the current map. See the [Studio guide](docs/studio.md) for volume boundaries, retention, backups and URL invalidation.
+
 ## Use your own maps
 
 NoX Map Engine supports custom map collections through a structured catalog and map manifests.
 
-You can prepare a raster image using the included CLI or provide an existing compatible map dataset.
+You can import local vector data from QGIS, prepare a raster image with the CLI or provide an existing compatible map dataset.
+
+### Import a region from QGIS
+
+After building the packages, replace the two input paths with your GeoPackage and its import configuration.
+
+```bash
+npm run prepare-map -- import-gis /path/to/region.gpkg \
+  --config /path/to/region.json --out apps/standalone/previews/coast-01
+npm run dev
+```
+
+Open [the local preview](http://127.0.0.1:5173/?preview=coast-01). Use a new output directory for each export. Previews are excluded from Git and the production build.
+
+The CLI reads 2D layers in one planar grid or a single local FeatureCollection. The JSON file defines the extent, scale, public fields, styles and optional background. The browser only needs the exported catalog and assets. See the [QGIS authoring guide](docs/qgis.md) for a worked example in Portuguese.
 
 ### Prepare a large image
 
@@ -519,31 +564,15 @@ The engine also exposes typed events for map changes, selection, navigation, ent
 
 For the complete API, see [API Documentation](docs/api.md).
 
-### Integration examples
-
-The repository provides ready-made examples for different environments.
-
-Start the example development server:
-
-```bash id="jdo9z2"
-npm run dev:examples
-```
-
-This starts a local Vite server for the integration examples. It does not deploy or modify an external application.
-
-Open:
-
-| Example     | URL                              |
-| ----------- | -------------------------------- |
-| Vanilla Web | <http://127.0.0.1:5174/web/>     |
-| React       | <http://127.0.0.1:5174/react/>   |
-| WebView     | <http://127.0.0.1:5174/webview/> |
-
-These examples demonstrate how applications can initialize the engine, provide map data, receive selection events, and manage its lifecycle.
-
----
-
 ## Architecture
+
+### Atlas service and clients
+
+The [architecture decision](docs/architecture.md#adr-004-map-engine-central-e-interfaces-independentes) puts persistence, publication, the public and private APIs, and delivery of the browser renderer in **Map Engine**. **Atlas Studio** and **Atlas Public** each have their own Svelte interface. Both load the v1 map module at runtime. Codex and other applications can use the data API directly or mount a map inside their own interface without embedding either Atlas application.
+
+Studio reviews a candidate edition in its own [map panel](apps/standalone/src/studio/ReviewMap.svelte). It can run with Public offline. Publishing activates the files that were reviewed. The Engine supplies the [browser modules](docs/api.md#módulo-de-browser-e-compatibilidade). The interfaces have independent builds and release tags.
+
+### Current library packages
 
 NoX Map Engine uses a modular package architecture.
 
@@ -554,7 +583,7 @@ NoX Map Engine uses a modular package architecture.
 | `@nox-map/renderer-openlayers` | Rendering, navigation, picking, and spatial visualization.                            |
 | `@nox-map/data-source-static`  | Static HTTP and in-memory data providers.                                             |
 | `@nox-map/controls`            | Optional navigation controls, tooltips, and entity details.                           |
-| `@nox-map/cli`                 | Raster preparation and tile generation.                                               |
+| `@nox-map/cli`                 | Local GIS import, raster preparation and tile generation.                             |
 
 The architecture separates three responsibilities:
 
@@ -575,7 +604,7 @@ The repository includes automated tests covering:
 - Map data and schema validation.
 - Coordinate transformations.
 - Rendering and entity interactions.
-- Marker clustering and polygon picking.
+- Marker clustering, line and polygon picking, and distance measurement.
 - Data source behavior.
 - Navigation and view-state restoration.
 - Responsive and touch interactions.
@@ -587,20 +616,19 @@ Browser tests cover Chromium, Firefox, WebKit, and an emulated mobile environmen
 
 The project also provides performance benchmarks for large synthetic map datasets.
 
-**Current release status:** The core implementation for version `0.1.0` is present and the latest repository CI run passed. Final physical-device testing and production performance validation remain pending.
+**Current release status.** The three-component deployment is implemented locally. Its first GitHub CI and release are pending. Final physical-device testing and production performance validation remain pending.
 
 See [Release Validation](docs/release-checklist.md) for the remaining acceptance requirements.
 
 ## Current scope and future integrations
 
-NoX Map Engine focuses on being a reusable mapping foundation rather than an application-specific editing or content management platform.
+The map engine is reusable across applications. Map Studio is a local authoring tool built with the engine.
 
 The current version provides interactive viewing, custom data sources, navigation, entity operations, and integration APIs.
 
 The following capabilities are not included in the current release:
 
-- Built-in visual map editing.
-- Persistent map editing or content management.
+- User authentication and automated deployment of the Studio and reader.
 - Real-time synchronization between clients.
 - Turn-by-turn routing or pathfinding.
 - Complete offline asset management.
@@ -621,6 +649,7 @@ NoX Sync connectivity is **not yet implemented** in this repository.
 Technical documentation is available in the `docs/` directory.
 
 - [Architecture](docs/architecture.md) — Design decisions, internal boundaries, and rendering architecture.
+- [Atlas and Codex roadmap](docs/atlas-codex-roadmap.md) — Project decisions, implementation phases, and handover notes in Portuguese.
 - [API and Providers](docs/api.md) — Engine API, events, view states, and custom data sources.
 - [Data Format](docs/data-format.md) — Map manifests, coordinate systems, assets, entities, and styles.
 - [Release Validation](docs/release-checklist.md) — Automated tests, performance benchmarks, and outstanding validation.
@@ -629,7 +658,7 @@ Technical documentation is available in the `docs/` directory.
 
 NoX Map Engine is currently at version **0.1.0**.
 
-The core mapping functionality, standalone viewer, developer integration examples, raster preparation CLI, and automated test infrastructure are implemented.
+The core mapping functionality, standalone viewer, Studio, raster preparation CLI, and automated test infrastructure are implemented.
 
 The project is undergoing final validation for its initial release, including performance and compatibility testing on physical devices.
 

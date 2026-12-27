@@ -1,0 +1,31 @@
+import { loadModule } from "../load-module";
+
+export const {
+  TerrainWorker,
+  cartography,
+  elevationPixels,
+  inkPaths,
+  palette,
+  symbol,
+  connections,
+  kinds,
+  newWorld,
+  putShape,
+  readProject,
+  validateWorld,
+  writeProject,
+} = await loadModule("authoring", [
+  "TerrainWorker",
+  "cartography",
+  "elevationPixels",
+  "inkPaths",
+  "palette",
+  "symbol",
+  "connections",
+  "kinds",
+  "newWorld",
+  "putShape",
+  "readProject",
+  "validateWorld",
+  "writeProject",
+]);

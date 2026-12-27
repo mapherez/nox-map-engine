@@ -2,14 +2,14 @@
 
 ## Automatizado
 
-- Typecheck strict de packages, viewer e exemplos.
+- Typecheck dos pacotes, Studio, Public e serviços.
 - Testes Vitest: validação, coordenadas, links, GeoJSON, providers, carregamento concorrente e mutações.
 - CLI: raster não quadrado, bordas, escala, transparência, EXIF, JPEG e layout XYZ; publicação atómica sem overwrite.
 - Playwright: Chromium, Firefox, WebKit e mobile emulado; picking com buracos, UI, deep links, histórico, resize, teclas e lifecycle.
 - Touch Chromium emulado por CDP: tap, drag e pinch. Não equivale a dispositivo físico.
 - Axe: ausência de violações serious/critical, antes/depois da selecção.
-- Build ESM/declarações/standalone/exemplos; npm pack dry-run e smoke de imports publicados.
-- Smoke de produção em subpasta: viewer/deep links e exemplos web, React e bridge WebView.
+- Validar o build dos pacotes, das declarações, das interfaces e dos serviços. Confirmar o conteúdo de cada pacote e os imports publicados.
+- Confirmar o carregamento do Public em subpasta e a recuperação de links diretos.
 - Benchmark seed 7043: 10 000 markers, 1 000 polígonos, 101 000 vértices, tiles sintéticos 256 px numa grelha de 50 000 × 50 000.
 
 Medição automatizada inicial no ambiente de desenvolvimento (2026-10-02), Chromium, tiles sintéticos em cache, gestos nativos de drag/wheel:
@@ -32,7 +32,7 @@ Ambiente: Windows x64, Intel i7-11700K, 16 CPUs lógicos, 64 GiB RAM. Os resulta
 - Medir memória incremental total do renderer/browser: objectivos 256 MB desktop/160 MB mobile. JS heap pós-GC isoladamente não inclui todas as superfícies Canvas.
 - Comparar memória antes/depois de 20 trocas/destruições. Tests confirmam cleanup de DOM; os dispositivos devem confirmar estabilização real da memória.
 - Repetir com raster grande representativo, variedade de tiles, latência e perdas de rede. Tiles sintéticos repetidos não representam todos os custos de conteúdo real.
-- Validar Safari/iOS, Chrome/Android, WebView nativa escolhida e screen reader. Os testes de WebKit e o exemplo de bridge não equivalem a estes ambientes.
+- Validar Safari/iOS, Chrome/Android e leitor de ecrã em dispositivos reais.
 
 ## Fora da v1
 

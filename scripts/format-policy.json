@@ -3,5 +3,5 @@
   "rustEdition": "2021",
   "sqlDialect": "sqlite",
   "immutable": [],
-  "languages": []
+  "languages": [".svelte"]
 }

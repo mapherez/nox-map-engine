@@ -1,10 +1,10 @@
 /** English diagnostics surfaced by the viewer. */
 export const en = {
-  expectedFeatureCollection: "Expected a WGS84 FeatureCollection",
+  expectedFeatureCollection: "Expected a FeatureCollection",
   unsupportedGeoJsonCrs: "Custom GeoJSON CRS is unsupported; supply WGS84",
   expectedFeature: "Expected Feature",
   featureNeedsUniqueId: "Every feature requires a unique stable ID",
-  geometryCrossesAntimeridian: "GeoJSON geometry crosses antimeridian",
+  invalidLocalTransform: "Local import requires a finite origin, positive scale and up/down Y axis",
   linkTooLong: "Link is too long",
   malformedMapLink: "Malformed map link",
   invalidLinkState: "Link state must be an object",

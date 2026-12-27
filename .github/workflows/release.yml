@@ -1,11 +1,11 @@
 name: Release
 on:
   push:
-    tags: ["v*"]
+    tags: ["engine-v*", "studio-v*", "public-v*"]
 permissions:
   contents: read
 concurrency:
-  group: nox-map-engine-release
+  group: nox-map-release-${{ startsWith(github.ref_name, 'engine-') && 'engine' || startsWith(github.ref_name, 'studio-') && 'studio' || 'public' }}
   cancel-in-progress: false
 jobs:
   approval:
@@ -17,6 +17,8 @@ jobs:
       actions: read
     outputs:
       source_sha: ${{ steps.ci.outputs.source_sha }}
+      component: ${{ steps.ci.outputs.component }}
+      version: ${{ steps.ci.outputs.version }}
       ci_run_id: ${{ steps.ci.outputs.ci_run_id }}
     steps:
       - uses: actions/checkout@v7
@@ -37,17 +39,26 @@ jobs:
             if (!tag) throw new Error("Release requires a version tag.");
             const approval = await requireApprovedCI({ github, ...context.repo, revision: context.sha, tag });
             core.setOutput('source_sha', approval.sourceSha);
+            core.setOutput('component', approval.component);
+            core.setOutput('version', approval.version);
             core.setOutput('ci_run_id', String(approval.runId));
             core.notice(`Reusing source CI ${approval.runId} (${approval.sourceSha}); no source checks are repeated.`);
 
   publish:
     needs: approval
+    env:
+      COMPONENT: ${{ needs.approval.outputs.component }}
+      VERSION: ${{ needs.approval.outputs.version }}
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 55
     permissions:
       contents: write
+      packages: write
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
       - name: Refuse an existing release
         uses: actions/github-script@v8
         with:
@@ -60,20 +71,51 @@ jobs:
         with:
           node-version: "26"
           cache: npm
-      - run: npm ci
-      - run: npm run build
-      - name: Pack the six versioned libraries and standalone application
+      - name: Package the selected component
         run: |
           mkdir -p release
-          for package in packages/*; do
-            npm pack --ignore-scripts --workspace "$package" --pack-destination release
-          done
-          tar -czf release/nox-map-standalone.tar.gz -C apps/standalone/dist .
+          cp "compose.$COMPONENT.yaml" release/
+          cp .env.example release/nox-map.env.example
+          case "$COMPONENT" in
+            engine)
+              npm ci
+              npm run build:engine
+              for package in packages/*; do
+                npm pack --ignore-scripts --workspace "$package" --pack-destination release
+              done
+              ;;
+            public)
+              npm ci
+              npm run build:standalone
+              tar -czf release/nox-map-standalone.tar.gz -C apps/standalone/dist .
+              ;;
+          esac
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
+        with:
+          platforms: arm64
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish the selected multi-architecture image by digest
+        run: |
+          node --input-type=module <<'JS'
+          import { writeFileSync } from "node:fs";
+          import { publishImage } from "./scripts/release-images.mjs";
+          const reference = publishImage({
+            repository: process.env.GITHUB_REPOSITORY,
+            sha: process.env.GITHUB_SHA,
+            ref: process.env.GITHUB_REF,
+          });
+          writeFileSync("release/nox-map-images.txt", reference + "\n");
+          JS
       - name: Publish complete archives as a GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
           prerelease=()
-          if [[ "$RELEASE_TAG" == *-* ]]; then prerelease+=(--prerelease --latest=false); fi
+          if [[ "$VERSION" == *-* ]]; then prerelease+=(--prerelease --latest=false); fi
           gh release create "$RELEASE_TAG" release/* --verify-tag --title "$RELEASE_TAG" --generate-notes "${prerelease[@]}"

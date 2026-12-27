@@ -1,0 +1,267 @@
+:root {
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  color: #eaf1ed;
+  background: #10201b;
+  font-synthesis: none;
+  color-scheme: dark;
+  --mint: #9ae5c3;
+  --muted: #a3b6ad;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+button,
+input,
+select {
+  font: inherit;
+}
+button {
+  cursor: pointer;
+}
+button,
+select,
+input {
+  color: #edf4f0;
+  background: #192e25;
+  border: 1px solid #748b7e;
+  border-radius: 7px;
+}
+button {
+  padding: 8px 12px;
+}
+button:hover {
+  background: #274738;
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+:where(button, input, select, a):focus-visible {
+  outline: 3px solid #ffcf70;
+  outline-offset: 3px;
+}
+[hidden] {
+  display: none !important;
+}
+.brand {
+  display: flex;
+  gap: 13px;
+  align-items: center;
+  color: inherit;
+  text-decoration: none;
+  font-size: 1.25rem;
+  letter-spacing: -0.04em;
+}
+.brand strong {
+  font-weight: 400;
+  color: var(--mint);
+}
+.brand-mark {
+  width: 32px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  border: 1px solid #9ae5c3;
+  border-radius: 4px 12px 4px 12px;
+  color: var(--mint);
+}
+.eyebrow {
+  color: var(--mint);
+  font-size: 0.61rem;
+  letter-spacing: 0.18em;
+  font-weight: 600;
+}
+.map-stage {
+  position: relative;
+  overflow: hidden;
+  background: #1b302c;
+  min-width: 0;
+}
+#map {
+  height: 100%;
+  width: 100%;
+}
+.map-tools {
+  position: absolute;
+  bottom: 24px;
+  left: 30px;
+  max-width: calc(100% - 112px);
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.map-help {
+  font-size: 0.67rem;
+  color: #dbece1;
+  background: #13261dde;
+  padding: 9px 13px;
+  border-radius: 20px;
+  pointer-events: none;
+}
+.map-help span {
+  padding: 0 8px;
+  color: var(--mint);
+}
+#measure,
+#ruler {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid #6a807a;
+  border-radius: 10px;
+  background: #13261df5;
+  font-size: 0.79rem;
+  min-height: 42px;
+}
+#measure svg {
+  color: var(--mint);
+}
+#measure:hover {
+  background: #25483d;
+}
+#measure[aria-pressed="true"] {
+  border-color: #ffdb74;
+  color: #ffdb74;
+}
+#ruler {
+  padding-left: 12px;
+  min-width: 0;
+}
+#ruler output {
+  font-weight: 550;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+#undo-measure {
+  font-size: 1.2rem;
+  border: none;
+  min-width: 40px;
+  padding: 8px;
+}
+#ruler-line {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  fill: none;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+#ruler-line circle {
+  fill: #ffdb74;
+  stroke: #143232;
+  stroke-width: 2;
+}
+#map.measuring .ol-viewport {
+  cursor: crosshair;
+}
+#map.measuring:focus-visible::after {
+  content: "+";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 24px;
+  color: #fff;
+  text-shadow: 0 0 3px #000;
+  pointer-events: none;
+}
+.map-bottom {
+  position: absolute;
+  bottom: 0;
+  padding: 5px 12px;
+  left: 0;
+  right: 0;
+  display: flex;
+  gap: 4px 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  font-size: 0.58rem;
+  color: #d0e1d8;
+  background: #10251cbf;
+  pointer-events: none;
+}
+#map-scale {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+}
+#scale-line {
+  height: 6px;
+  border: solid var(--mint);
+  border-width: 0 1px 2px;
+}
+#attribution:empty {
+  display: none;
+}
+@media (max-width: 500px) {
+  .map-bottom:has(#attribution:not(:empty)) #coordinates {
+    display: none;
+  }
+}
+.skip-link {
+  position: fixed;
+  z-index: 100;
+  left: 16px;
+  top: -70px;
+  padding: 12px;
+  background: #203d2e;
+  color: white;
+}
+.skip-link:focus {
+  top: 12px;
+}
+.visually-hidden {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+@media (max-width: 760px) {
+  .map-stage {
+    height: calc(75dvh - 64px);
+    min-height: 350px;
+  }
+  .map-tools {
+    left: 14px;
+    bottom: 32px;
+    max-width: calc(100% - 90px);
+  }
+  #measure,
+  #ruler {
+    min-height: 44px;
+  }
+  .map-help {
+    font-size: 0.57rem;
+  }
+  .nox-toolbar {
+    bottom: 38px;
+    right: 14px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+  }
+}
+
+#startup-error {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  min-height: 100dvh;
+  gap: 18px;
+  padding: 24px;
+  text-align: center;
+}

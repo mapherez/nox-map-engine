@@ -7,6 +7,14 @@
     "@nox-map/controls": "0.1.0",
     "@nox-map/core": "0.1.0",
     "@nox-map/data-source-static": "0.1.0",
-    "@nox-map/engine": "0.1.0"
+    "@nox-map/engine": "0.1.0",
+    "zod": "4.6.5"
+  },
+  "scripts": {
+    "typecheck": "svelte-check --tsconfig ./tsconfig.json"
+  },
+  "devDependencies": {
+    "svelte-check": "4.7.6",
+    "typescript": "5.9.3"
   }
 }

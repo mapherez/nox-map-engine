@@ -2,6 +2,7 @@ import { en as locale } from "./locales/en.js";
 import {
   cameraSchema,
   entityBounds,
+  isLineGeometry,
   MapError,
   parseViewState,
   serializeViewState,
@@ -80,7 +81,7 @@ export class MapEngine {
         if (!this.suppressView && this.snapshot)
           this.emit("viewchange", { camera, cause: "interaction", settled });
       },
-      click: (hits) => this.click(hits),
+      click: (hits, position) => this.click(hits, position),
       hover: (hits, pixel) => {
         const hit = hits[0];
         const entity = hit && !hit.cluster ? this.entities.get(hit.entityIds[0]) : undefined;
@@ -111,7 +112,10 @@ export class MapEngine {
     return () => set!.delete(fn);
   }
   private emit<K extends keyof EngineEvents>(type: K, event: EngineEvents[K]): void {
-    for (const fn of [...(this.listeners.get(type) ?? [])]) {
+    const listeners = this.listeners.get(type);
+    if (!listeners) return;
+    // A listener can unsubscribe or mount another tool during delivery.
+    for (const fn of Array.from(listeners)) {
       try {
         fn(event as never);
       } catch (error) {
@@ -291,7 +295,8 @@ export class MapEngine {
     this.setLayerVisibility(entity.layerId, true);
     if (entity.geometry.type === "Point")
       this.setView({ ...this.renderer.getView(), center: entity.geometry.coordinates }, cause);
-    else this.fitBounds(entityBounds(entity), 48, cause);
+    // Leave room for place names at the first and last stops of a route.
+    else this.fitBounds(entityBounds(entity), isLineGeometry(entity.geometry) ? 72 : 48, cause);
   }
   mapToScreen(position: Position): Position | undefined {
     this.active();
@@ -400,8 +405,19 @@ export class MapEngine {
       this.emit("warning", { code: "INVALID_LINK_FIELD", message });
     await this.loadMap(parsed.state.mapId, { viewState: parsed.state });
   }
-  private click(hits: Hit[]): void {
+  private click(hits: Hit[], position?: Position): void {
     if (!this.snapshot) return;
+    if (position) {
+      let cancelled = false;
+      this.emit("mapclick", {
+        position,
+        hits: structuredClone(hits),
+        preventDefault() {
+          cancelled = true;
+        },
+      });
+      if (cancelled || this.dead) return;
+    }
     const hit = hits[0];
     if (!hit) {
       this.clearSelection("interaction");

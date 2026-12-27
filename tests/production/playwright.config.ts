@@ -14,7 +14,11 @@ export default defineConfig({
     command: "node scripts/serve-built.mjs",
     cwd: fileURLToPath(new URL("../..", import.meta.url)),
     url: "http://127.0.0.1:5175/atlas/",
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer: false,
   },
-  projects: [{ name: "built-chromium", use: { browserName: "chromium" } }],
+  projects: [
+    { name: "built-chromium", use: { browserName: "chromium" } },
+    { name: "publish-firefox", testMatch: "publication.spec.ts", use: { browserName: "firefox" } },
+    { name: "publish-webkit", testMatch: "publication.spec.ts", use: { browserName: "webkit" } },
+  ],
 });
